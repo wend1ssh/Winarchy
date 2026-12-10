@@ -26,5 +26,3 @@ I wanted something clean, lightweight, and **100% offline** with zero external C
 ## Credits & License
 * Built for [Zebar](https://github.com/glzr-io/zebar) (GPL-3.0).
 * Inspired by Omarchy & the Harbordark palette.
-'@
-[System.IO.File]::WriteAllText("$env:USERPROFILE\.glzr\zebar\winarchy\README.md", $readme, (New-Object System.Text.UTF8Encoding($false)))
