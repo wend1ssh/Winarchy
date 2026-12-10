@@ -1,4 +1,3 @@
-$readme = @'
 # Winarchy
 
 Just a little personal project — one of my first! This is an **Omarchy-inspired** top bar for Windows built with [Zebar](https://github.com) using the **Harbordark** color scheme (`#1B1B1B`, `#EC6625`, `#B4A582`).
