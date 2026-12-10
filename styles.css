@@ -1,0 +1,247 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  background: transparent !important;
+  background-color: rgba(0, 0, 0, 0) !important;
+  height: 100%;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: #B4A582;
+  overflow: hidden;
+  user-select: none;
+}
+
+.bar-wrapper {
+  padding: 8px 42px 0 42px;
+  height: 100%;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 26px;
+  padding: 0 14px;
+  background-color: #1B1B1B;
+  border: 1px solid #303233;
+  border-radius: 13px;
+}
+
+.left, .center, .right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.center {
+  justify-content: center;
+}
+
+.right {
+  justify-content: flex-end;
+  gap: 13px;
+}
+
+.brand {
+  color: #EC6625 !important;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  font-size: 12.5px;
+  margin-right: 4px;
+}
+
+.workspaces {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ws {
+  color: #B4A582;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.ws:hover {
+  color: #d6c8a8;
+}
+
+.ws.active {
+  color: #EC6625;
+  background-color: rgba(236, 102, 37, 0.12);
+  border: 1px solid rgba(236, 102, 37, 0.45);
+  font-weight: bold;
+}
+
+.sep {
+  color: #3b4048;
+}
+
+.media {
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.accent {
+  color: #EC6625;
+  font-weight: normal;
+}
+
+.vol-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.vol-popover {
+  display: none;
+  position: absolute;
+  top: 24px;
+  right: 0;
+  background-color: #1B1B1B;
+  border: 1px solid #303233;
+  border-radius: 10px;
+  padding: 8px 10px;
+  align-items: center;
+  gap: 8px;
+  z-index: 100;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.vol-popover.open {
+  display: flex;
+}
+
+.vol-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 95px;
+  height: 4px;
+  background: #303233;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #EC6625;
+  cursor: pointer;
+}
+
+.vol-preset {
+  color: #B4A582;
+  font-size: 10px;
+  padding: 1px 4px;
+  border: 1px solid #303233;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.vol-preset:hover {
+  color: #EC6625;
+  border-color: #EC6625;
+}
+
+/* Winarchy App Launcher Dropdown */
+.brand-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.launcher-popover {
+  display: none;
+  position: absolute;
+  top: 24px;
+  left: 0;
+  width: 260px;
+  background-color: #1B1B1B;
+  border: 1px solid #303233;
+  border-radius: 10px;
+  padding: 8px;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 200;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.launcher-popover.open {
+  display: flex;
+}
+
+.launcher-search {
+  width: 100%;
+  background-color: #141414;
+  border: 1px solid #303233;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #B4A582;
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.launcher-search:focus {
+  border-color: #EC6625;
+}
+
+.launcher-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.launcher-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.launcher-list::-webkit-scrollbar-thumb {
+  background: #303233;
+  border-radius: 2px;
+}
+
+.launcher-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: #B4A582;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.launcher-item:hover,
+.launcher-item.selected {
+  background-color: rgba(236, 102, 37, 0.15);
+  color: #EC6625;
+}
+
+.launcher-tag {
+  font-size: 9px;
+  color: #6b6352;
+  margin-left: 8px;
+}
+
+.launcher-item.selected .launcher-tag {
+  color: #EC6625;
+}

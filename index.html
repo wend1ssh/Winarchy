@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="bar-wrapper">
+      <div class="bar">
+        <!-- Left -->
+        <div class="left">
+          <div class="brand-wrap">
+            <span id="brand" class="brand clickable" title="Open Winarchy Launcher">WINARCHY</span>
+            <div id="launcher-popover" class="launcher-popover">
+              <input id="launcher-search" class="launcher-search" type="text" placeholder="Search apps & commands..." autocomplete="off" />
+              <div id="launcher-list" class="launcher-list"></div>
+            </div>
+          </div>
+
+          <div class="workspaces">
+            <span class="ws active" data-ws="0">1</span>
+            <span class="ws" data-ws="1">2</span>
+            <span class="ws" data-ws="2">3</span>
+          </div>
+
+          <span class="sep">|</span>
+          <span id="idle-toggle" class="clickable" title="Toggle Prevent Sleep">
+            idle <strong id="idle-val" class="accent">off</strong>
+          </span>
+          <span>●</span>
+          <span class="sep">|</span>
+
+          <span id="media" class="media clickable" title="Click to Play/Pause">up 0m</span>
+        </div>
+
+        <!-- Center -->
+        <div class="center">
+          <span id="clock"></span>
+        </div>
+
+        <!-- Right -->
+        <div class="right">
+          <span id="bt-toggle" class="clickable" title="Open Bluetooth Settings">
+            bt <strong id="bt" class="accent">--</strong>
+          </span>
+          <span id="power-toggle" class="clickable" title="Cycle Power Plan">
+            power <strong id="power-val" class="accent">--</strong>
+          </span>
+          <span>net <strong id="net" class="accent">on</strong></span>
+
+          <div class="vol-wrap">
+            <span id="vol-toggle" class="clickable" title="Click for Slider | Scroll to Adjust | Right-Click to Mute">
+              vol <strong id="vol" class="accent">--%</strong>
+            </span>
+            <div id="vol-popover" class="vol-popover">
+              <input id="vol-slider" class="vol-slider" type="range" min="0" max="100" step="1" value="50" />
+              <span id="vol-50" class="vol-preset" title="Click to Mute / Restore">--%</span>
+            </div>
+          </div>
+
+          <span>mem <strong id="mem" class="accent">0%</strong></span>
+          <span>cpu <strong id="cpu" class="accent">0%</strong></span>
+        </div>
+      </div>
+    </div>
+	
+	<script type="module">
+      import * as zebar from './zebar.js';
+
+      const providers = zebar.createProviderGroup({
+        cpu: { type: 'cpu' },
+        memory: { type: 'memory' },
+        network: { type: 'network' },
+        audio: { type: 'audio' },
+        media: { type: 'media' },
+        host: { type: 'host' },
+        date: { type: 'date', formatting: 'hh:mm a - EEEE, MMM dd' },
+      });
+
+      const POWER_PLANS = [
+        { label: 'bal', guid: '381b4222-f694-41f0-9685-ff5bb260df2e' },
+        { label: 'perf', guid: '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' },
+        { label: 'save', guid: 'a1841308-3541-4fab-bc81-f71556f20b4a' },
+      ];
+
+      let planIdx = 0;
+      let currentWs = 0;
+      let idleOn = false;
+
+      function formatUptime(ms) {
+        const totalMins = Math.floor(ms / 60000);
+        const days = Math.floor(totalMins / 1440);
+        const hours = Math.floor((totalMins % 1440) / 60);
+        const mins = totalMins % 60;
+
+        if (days > 0) return days + 'd ' + hours + 'h ' + mins + 'm';
+        if (hours > 0) return hours + 'h ' + mins + 'm';
+        return mins + 'm';
+      }
+
+      function runPowerShell(script) {
+        return zebar.shellExec('powershell', ['-NoProfile', '-Command', script]);
+      }
+
+      // Virtual Desktop Switcher
+      document.querySelectorAll('.ws').forEach((el) => {
+        el.onclick = async () => {
+          const targetWs = Number(el.dataset.ws);
+          const diff = targetWs - currentWs;
+          if (diff === 0) return;
+
+          currentWs = targetWs;
+          document.querySelectorAll('.ws').forEach((w) => {
+            w.classList.toggle('active', Number(w.dataset.ws) === currentWs);
+          });
+
+          const arrowVk = diff > 0 ? '0x27' : '0x25';
+          const steps = Math.abs(diff);
+
+          await runPowerShell([
+            "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Kbd { [DllImport(\"user32.dll\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo); }';",
+            "for ($i = 0; $i -lt " + steps + "; $i++) {",
+            "  [Kbd]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero);",
+            "  [Kbd]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero);",
+            "  [Kbd]::keybd_event(" + arrowVk + ", 0, 0, [UIntPtr]::Zero);",
+            "  [Kbd]::keybd_event(" + arrowVk + ", 0, 2, [UIntPtr]::Zero);",
+            "  [Kbd]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero);",
+            "  [Kbd]::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero);",
+            "  Start-Sleep -Milliseconds 40;",
+            "}"
+          ].join(' '));
+        };
+      });
+
+      // Sync Power Plan & Bluetooth State
+      async function syncSystemState() {
+        try {
+          const pwr = await zebar.shellExec('powercfg', ['/getactivescheme']);
+          if (pwr.stdout) {
+            const out = pwr.stdout.toLowerCase();
+            planIdx = out.includes('8c5e7fda') ? 1 : out.includes('a1841308') ? 2 : 0;
+            document.getElementById('power-val').textContent = POWER_PLANS[planIdx].label;
+          }
+        } catch (e) {
+          console.error('Power sync error:', e);
+        }
+
+        try {
+          const bt = await runPowerShell(
+            "Add-Type -AssemblyName System.Runtime.WindowsRuntime; $radios = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]::GetRadiosAsync(); $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]; $asTask = $asTaskGeneric.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]); $netTask = $asTask.Invoke($null, @($radios)); $netTask.Wait(-1) | Out-Null; ($netTask.Result | Where-Object { $_.Kind -eq 'Bluetooth' }).State"
+          );
+          if (bt.stdout) {
+            document.getElementById('bt').textContent = bt.stdout.trim() === 'On' ? 'on' : 'off';
+          }
+        } catch (e) {
+          console.error('BT sync error:', e);
+        }
+      }
+
+      syncSystemState();
+      setInterval(syncSystemState, 5000);
+	  
+	   // Click Actions
+      document.getElementById('idle-toggle').onclick = () => {
+        idleOn = !idleOn;
+        document.getElementById('idle-val').textContent = idleOn ? 'on' : 'off';
+        zebar.shellExec('powercfg', ['/change', 'standby-timeout-ac', idleOn ? '0' : '30']);
+      };
+
+      document.getElementById('media').onclick = () => {
+        providers.outputMap.media?.currentSession && providers.outputMap.media.togglePlayPause();
+      };
+
+      document.getElementById('bt-toggle').onclick = () => {
+        runPowerShell('Start-Process ms-settings:bluetooth');
+      };
+
+      document.getElementById('power-toggle').onclick = async () => {
+        planIdx = (planIdx + 1) % POWER_PLANS.length;
+        const plan = POWER_PLANS[planIdx];
+        document.getElementById('power-val').textContent = plan.label;
+        await zebar.shellExec('powercfg', ['/setactive', plan.guid]);
+      };
+
+      // Shared Window Height Helper
+      const baseWidth = window.screen.width;
+
+      async function setBarHeight(px) {
+        const win = zebar.currentWidget?.()?.tauriWindow;
+        if (!win) return;
+        const size = await win.outerSize();
+        await win.setSize({ type: 'Physical', width: size.width, height: Math.round(px * window.devicePixelRatio) });
+      }
+	  
+      // Volume Controls
+      const volEl = document.getElementById('vol-toggle');
+      const volPopover = document.getElementById('vol-popover');
+      const volSlider = document.getElementById('vol-slider');
+      const volPresetBtn = document.getElementById('vol-50');
+      let lastVolume = 50;
+
+      function setVolumeLevel(level) {
+        const audio = providers.outputMap.audio;
+        if (!audio) return;
+        if (audio.defaultPlaybackDevice?.isMuted && level > 0) {
+          audio.setMute(false);
+        }
+        audio.setVolume(level);
+        volSlider.value = level;
+        volPresetBtn.textContent = level === 0 ? 'mute' : level + '%';
+        if (level > 0) lastVolume = level;
+      }
+
+     volEl.onclick = async (e) => {
+        e.stopPropagation();
+        launcherPopover.classList.remove('open');
+        const isOpen = volPopover.classList.toggle('open');
+        if (isOpen) {
+          await setBarHeight(90);
+          const win = zebar.currentWidget?.()?.tauriWindow;
+          if (win?.setFocus) await win.setFocus();
+        } else {
+          await setBarHeight(40);
+        }
+      };
+
+      volPopover.onclick = (e) => e.stopPropagation();
+
+      volSlider.oninput = (e) => setVolumeLevel(Number(e.target.value));
+
+      volPresetBtn.onclick = () => {
+        const audio = providers.outputMap.audio;
+        const dev = audio?.defaultPlaybackDevice;
+        if (!dev) return;
+
+        if (dev.isMuted || Math.round(dev.volume) === 0) {
+          audio.setMute(false);
+          audio.setVolume(lastVolume);
+          volSlider.value = lastVolume;
+          volPresetBtn.textContent = lastVolume + '%';
+        } else {
+          lastVolume = Math.round(dev.volume);
+          audio.setMute(true);
+          volSlider.value = 0;
+          volPresetBtn.textContent = 'mute';
+        }
+      };
+
+      function handleVolumeScroll(e) {
+        e.preventDefault();
+        const dev = providers.outputMap.audio?.defaultPlaybackDevice;
+        if (!dev) return;
+        const step = 4;
+        const delta = e.deltaY < 0 ? step : -step;
+        setVolumeLevel(Math.min(100, Math.max(0, Math.round(dev.volume + delta))));
+      }
+
+      volEl.onwheel = handleVolumeScroll;
+      volPopover.onwheel = handleVolumeScroll;
+
+      volEl.oncontextmenu = (e) => {
+        e.preventDefault();
+        volPresetBtn.onclick();
+      };
+
+      // WINARCHY Launcher Dropdown
+      const brandEl = document.getElementById('brand');
+      const launcherPopover = document.getElementById('launcher-popover');
+      const launcherSearch = document.getElementById('launcher-search');
+      const launcherList = document.getElementById('launcher-list');
+
+      const SYSTEM_ITEMS = [
+        { name: 'Terminal', tag: 'sys', cmd: 'Start-Process wt' },
+        { name: 'Task Manager', tag: 'sys', cmd: 'Start-Process taskmgr' },
+        { name: 'File Explorer', tag: 'sys', cmd: 'Start-Process explorer' },
+        { name: 'Windows Settings', tag: 'sys', cmd: 'Start-Process ms-settings:' },
+        { name: 'Lock Screen', tag: 'pwr', cmd: 'rundll32.exe user32.dll,LockWorkStation' },
+        { name: 'Sleep PC', tag: 'pwr', cmd: 'rundll32.exe powrprof.dll,SetSuspendState 0,1,0' },
+        { name: 'Restart PC', tag: 'pwr', cmd: 'Restart-Computer -Force' },
+        { name: 'Shutdown PC', tag: 'pwr', cmd: 'Stop-Computer -Force' },
+      ];
+
+      let allLauncherItems = [...SYSTEM_ITEMS];
+      let filteredItems = [...allLauncherItems];
+      let selectedIdx = 0;
+      let appsLoaded = false;
+
+      async function loadStartMenuApps() {
+        if (appsLoaded) return;
+        appsLoaded = true;
+        try {
+          const res = await runPowerShell(
+            'Get-ChildItem "$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs", "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Sort-Object BaseName -Unique | ForEach-Object { $_.BaseName + "|" + $_.FullName }'
+          );
+          if (res.stdout) {
+            const apps = res.stdout
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => {
+                const [name, fullPath] = line.split('|');
+                return {
+                  name,
+                  tag: 'app',
+                  cmd: 'Start-Process -FilePath "' + fullPath.replace(/"/g, '`"') + '"'
+                };
+              });
+            allLauncherItems = [...SYSTEM_ITEMS, ...apps];
+            renderLauncher(launcherSearch.value);
+          }
+        } catch (e) {
+          console.error('App scan error:', e);
+        }
+      }
+
+      function closeAllPopovers() {
+        volPopover.classList.remove('open');
+        launcherPopover.classList.remove('open');
+        setBarHeight(40);
+      }
+
+      document.addEventListener('click', closeAllPopovers);
+      window.addEventListener('blur', closeAllPopovers);
+
+      function launchItem(item) {
+        if (!item) return;
+        closeAllPopovers();
+        runPowerShell(item.cmd);
+      }
+
+      function renderLauncher(query = '') {
+        const q = query.trim().toLowerCase();
+        filteredItems = q
+          ? allLauncherItems.filter((item) => item.name.toLowerCase().includes(q))
+          : allLauncherItems;
+        selectedIdx = 0;
+
+        launcherList.innerHTML = '';
+        filteredItems.slice(0, 30).forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'launcher-item' + (idx === selectedIdx ? ' selected' : '');
+          row.innerHTML = '<span>' + item.name + '</span><span class="launcher-tag">' + item.tag + '</span>';
+          row.onclick = () => launchItem(item);
+          launcherList.appendChild(row);
+        });
+      }
+
+      function updateSelection() {
+        const rows = launcherList.querySelectorAll('.launcher-item');
+        rows.forEach((r, idx) => {
+          r.classList.toggle('selected', idx === selectedIdx);
+          if (idx === selectedIdx) r.scrollIntoView({ block: 'nearest' });
+        });
+      }
+
+      brandEl.onclick = async (e) => {
+        e.stopPropagation();
+        volPopover.classList.remove('open');
+        const isOpen = launcherPopover.classList.toggle('open');
+        if (isOpen) {
+          await setBarHeight(310);
+          launcherSearch.value = '';
+          renderLauncher('');
+          await loadStartMenuApps();
+          const win = zebar.currentWidget?.()?.tauriWindow;
+          if (win?.setFocus) await win.setFocus();
+          launcherSearch.focus();
+        } else {
+          await setBarHeight(40);
+        }
+      };
+
+      launcherPopover.onclick = (e) => e.stopPropagation();
+      launcherSearch.oninput = (e) => renderLauncher(e.target.value);
+
+      launcherSearch.onkeydown = (e) => {
+        const max = Math.min(filteredItems.length, 30) - 1;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          selectedIdx = selectedIdx < max ? selectedIdx + 1 : 0;
+          updateSelection();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          selectedIdx = selectedIdx > 0 ? selectedIdx - 1 : max;
+          updateSelection();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          launchItem(filteredItems[selectedIdx]);
+        } else if (e.key === 'Escape') {
+          closeAllPopovers();
+        }
+      };
+
+      // Live Provider Output
+      providers.onOutput(() => {
+        const { cpu, memory, network, audio, media, host, date } = providers.outputMap;
+
+        if (date) {
+          document.getElementById('clock').textContent = date.formatted.toLowerCase();
+        }
+        if (network) {
+          document.getElementById('net').textContent = network.defaultInterface ? 'on' : 'off';
+        }
+        if (audio?.defaultPlaybackDevice) {
+          const dev = audio.defaultPlaybackDevice;
+          const label = dev.isMuted ? 'mute' : Math.round(dev.volume) + '%';
+          document.getElementById('vol').textContent = label;
+          volPresetBtn.textContent = label;
+          volSlider.value = dev.isMuted ? 0 : Math.round(dev.volume);
+          if (!dev.isMuted && dev.volume > 0) lastVolume = Math.round(dev.volume);
+        }
+        if (memory) {
+          document.getElementById('mem').textContent = Math.round(memory.usage) + '%';
+        }
+        if (cpu) {
+          document.getElementById('cpu').textContent = Math.round(cpu.usage) + '%';
+        }
+        if (media?.currentSession) {
+          const { title, artist } = media.currentSession;
+          const track = artist ? artist + ' - ' + title : title;
+          document.getElementById('media').textContent = '♫ ' + track.slice(0, 38);
+        } else if (host?.uptime != null) {
+          document.getElementById('media').textContent = 'up ' + formatUptime(host.uptime);
+        } else {
+          document.getElementById('media').textContent = '♫ idle';
+        }
+      });
+    </script>
+  </body>
+</html>
